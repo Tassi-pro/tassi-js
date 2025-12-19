@@ -20,67 +20,53 @@ describe("Shipment", () => {
   });
 
   describe("create", () => {
-    it("should create a shipment with complete payload", async () => {
+    it("should create a shipment and return delivery options", async () => {
       const payload = {
         marketplace_id: "1",
-        customer_id: "",
         customer: {
-          first_name: "Doe",
-          last_name: "Jane",
-          email: "doe@gmail.com",
-          address: "Rue 123, Houéyiho, Cotonou",
+          first_name: "John",
+          last_name: "Doe",
+          email: "john@example.com",
+          address: "123 Main St",
           city: "Cotonou",
           country_code: "BJ",
         },
-        pickup_point_id: "",
-        pickup_point: {
-          name: "Point Relais Houéyiho",
-          address: "Carrefour Houéyiho, Cotonou",
-          city: "Cotonou",
-          postal_code: "22901",
-          latitude: 6.3703,
-          longitude: 2.3912,
-          phone: "+22961020304",
-          email: "pickup.houeyiho@example.com",
-          is_active: true,
-        },
+        pickup_point_id: 4,
         package: {
-          description: "Colis test contenant accessoires électroniques",
+          description: "Test package",
           weight: 5,
           dimensions: "10x10x10",
           declared_value: "100",
-          currency: "USD",
+          currency: "XOF",
           insurance: false,
-        },
-        route: {
-          origin: "Cotonou",
-          destination: "Porto-Novo",
-          stops: [
-            {
-              city: "Sèmè-Kpodji",
-              address: "Avenue de l'Inter, Sèmè-Kpodji",
-              latitude: 6.3512,
-              longitude: 2.4987,
-            },
-          ],
         },
       };
 
       const mockResponse = {
         data: {
-          shipment: {
-            id: 1,
-            marketplace_id: 1,
-            package_id: 1,
-            status: "created",
-          },
+          delivery_options: [
+            {
+              id: 17,
+              option_type: "economy",
+              estimated_days: 1,
+              cost: "14.0",
+              route: { id: 17, origin: "Cotonou", destination: "Porto-Novo" },
+            },
+            {
+              id: 16,
+              option_type: "express",
+              estimated_days: 1,
+              cost: "20.0",
+              route: { id: 16 },
+            },
+          ],
         },
         options: { environment: "sandbox" },
       };
 
       mockRequestor.request.mockResolvedValue(mockResponse);
 
-      const shipment = await Shipment.create(payload);
+      const result = await Shipment.create(payload);
 
       expect(mockRequestor.request).toHaveBeenCalledWith(
         "post",
@@ -88,55 +74,62 @@ describe("Shipment", () => {
         payload,
         null
       );
-      expect(shipment.id).toBeDefined();
-      expect(shipment.status).toBe("created");
+      expect(result.delivery_options).toBeDefined();
+      expect(result.delivery_options.length).toBe(2);
+      expect(result.delivery_options[0].option_type).toBe("economy");
+      expect(result.delivery_options[0].route.id).toBe(17);
     });
 
-    it("should throw error with validation error", async () => {
-      const invalidPayload = {
-        marketplace_id: "1",
-        customer: {
-          first_name: "Doe",
-        },
-      };
-
+    it("should throw error with invalid payload", async () => {
       mockRequestor.request.mockRejectedValue(
-        new ApiConnectionError(
-          "Request error: Missing required customer fields",
-          400
-        )
+        new ApiConnectionError("Request error: Missing required fields", 400)
       );
 
-      await expect(Shipment.create(invalidPayload)).rejects.toThrow(
+      await expect(Shipment.create({ marketplace_id: "1" })).rejects.toThrow(
         ApiConnectionError
       );
     });
+  });
 
-    it("should throw error with invalid package weight", async () => {
-      const payload = {
-        marketplace_id: "1",
-        customer: {
-          first_name: "Test",
-          last_name: "User",
-          email: "test@example.com",
+  describe("confirm", () => {
+    it("should confirm a shipment with route_id", async () => {
+      const mockResponse = {
+        data: {
+          movement: {
+            id: 26,
+            action: "debit",
+            description: "Shipment cost for route ID 17",
+            amount: "14.0",
+            wallet_id: 7,
+            created_at: "2025-12-19T15:50:50.413Z",
+          },
+          message: "shipment confirmed successfully",
         },
-        package: {
-          description: "Test package",
-          weight: -5,
-          dimensions: "invalid",
-        },
+        options: { environment: "sandbox" },
       };
 
+      mockRequestor.request.mockResolvedValue(mockResponse);
+
+      const result = await Shipment.confirm(17);
+
+      expect(mockRequestor.request).toHaveBeenCalledWith(
+        "post",
+        "/shipments/confirm",
+        { route_id: 17 },
+        null
+      );
+      expect(result.message).toBe("shipment confirmed successfully");
+      expect(result.movement.id).toBe(26);
+      expect(result.movement.action).toBe("debit");
+      expect(result.movement.amount).toBe("14.0");
+    });
+
+    it("should throw error with invalid route_id", async () => {
       mockRequestor.request.mockRejectedValue(
-        new ApiConnectionError(
-          "Request error: Invalid package weight or dimensions",
-          400
-        )
+        new ApiConnectionError("Request error: Route not found", 404)
       );
 
-      await expect(Shipment.create(payload)).rejects.toThrow(
-        ApiConnectionError
-      );
+      await expect(Shipment.confirm(99999)).rejects.toThrow(ApiConnectionError);
     });
   });
 });
