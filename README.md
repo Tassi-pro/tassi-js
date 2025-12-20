@@ -69,7 +69,7 @@ Tassi.setEnvironment('sandbox');
 
 ## Utilisation
 
-### Créer une expédition
+### Créer et confirmer une expédition
 
 ```javascript
 import { Tassi, Shipment } from '@tassi/sdk';
@@ -86,6 +86,7 @@ const shipmentData = {
     city: 'Cotonou',
     country_code: 'BJ'
   },
+  pickup_point_id: 4,
   package: {
     description: 'Colis test contenant accessoires électroniques',
     weight: 5,
@@ -93,25 +94,25 @@ const shipmentData = {
     declared_value: '100',
     currency: 'USD',
     insurance: false
-  },
-  route: {
-    origin: 'Cotonou',
-    destination: 'Porto-Novo',
-    stops: [
-      {
-        city: 'Sèmè-Kpodji',
-        address: 'Avenue de l\'Inter, Sèmè-Kpodji',
-        latitude: 6.3512,
-        longitude: 2.4987
-      }
-    ]
   }
 };
 
 try {
-  const shipment = await Shipment.create(shipmentData);
-  console.log('Expédition créée:', shipment.id);
-  console.log('Status:', shipment.status);
+  // Étape 1: Créer l'expédition et obtenir les options
+  const result = await Shipment.create(shipmentData);
+
+  console.log('Options de livraison:');
+  for (const option of result.delivery_options) {
+    console.log(`- ${option.option_type}: ${option.cost} (${option.estimated_days}j)`);
+    console.log(`  Route ID: ${option.route.id}`);
+  }
+
+  // Étape 2: Confirmer avec l'option choisie
+  const routeId = result.delivery_options[0].route.id;
+  const confirmation = await Shipment.confirm(routeId);
+
+  console.log('Message:', confirmation.message);
+  console.log('Montant débité:', confirmation.movement.amount);
 } catch (error) {
   console.error('Erreur:', error.message);
 }
@@ -140,13 +141,6 @@ const updatedPackage = await Package.update(4, {
   description: 'Nouvelle description',
   weight: '15.0'
 });
-
-// Suivre un package
-const tracking = await package.track();
-
-// Récupérer l'étiquette d'expédition
-const label = await package.getShippingLabel(1);
-console.log('Étiquette:', label.shipping_label.filename);
 ```
 
 ### Gérer les marketplaces
@@ -182,14 +176,11 @@ for (const movement of history.wallet_movements) {
 - `Package.retrieve(id, headers?)` - Récupère un package par ID
 - `Package.update(id, params?, headers?)` - Met à jour un package
 
-**Méthodes d'instance:**
-- `package.track(headers?)` - Suivi du package
-- `package.getShippingLabel(labelId, headers?)` - Récupère l'étiquette
-
 ### Shipment
 
 **Méthodes de classe:**
-- `Shipment.create(params?, headers?)` - Crée une expédition
+- `Shipment.create(params?, headers?)` - Crée une expédition et retourne les options de livraison
+- `Shipment.confirm(routeId, headers?)` - Confirme l'expédition avec la route choisie
 
 ### Marketplace
 
@@ -284,30 +275,6 @@ function PackageList() {
 }
 ```
 
-### Vue 3
-
-```vue
-<script setup>
-import { ref, onMounted } from 'vue';
-import { Tassi, Package } from '@tassi/sdk';
-
-Tassi.setApiKey(import.meta.env.VITE_TASSI_API_KEY);
-
-const packages = ref([]);
-
-onMounted(async () => {
-  const result = await Package.all();
-  packages.value = result.packages;
-});
-</script>
-
-<template>
-  <div v-for="pkg in packages" :key="pkg.id">
-    {{ pkg.tracking_number }}: {{ pkg.status }}
-  </div>
-</template>
-```
-
 ### Node.js Express
 
 ```javascript
@@ -315,12 +282,25 @@ const express = require('express');
 const { Tassi, Shipment } = require('@tassi/sdk');
 
 const app = express();
+app.use(express.json());
+
 Tassi.setApiKey(process.env.TASSI_API_KEY);
 
+// Créer une expédition
 app.post('/shipments', async (req, res) => {
   try {
-    const shipment = await Shipment.create(req.body);
-    res.json(shipment);
+    const options = await Shipment.create(req.body);
+    res.json(options);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Confirmer une expédition
+app.post('/shipments/confirm', async (req, res) => {
+  try {
+    const result = await Shipment.confirm(req.body.route_id);
+    res.json(result);
   } catch (error) {
     res.status(400).json({ error: error.message });
   }

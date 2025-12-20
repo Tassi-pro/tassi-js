@@ -15,8 +15,6 @@ cd mon-projet-tassi
 ```bash
 # Initialiser npm
 npm init -y
-
-# OU créer un package.json manuel
 ```
 
 Créez un fichier `package.json` :
@@ -43,11 +41,7 @@ npm install @tassi/sdk
 ### Option B : Depuis GitHub (développement)
 
 ```bash
-# Ajouter le repository GitHub
 npm install git+https://github.com/Tassi-pro/tassi-js.git
-
-# OU avec une version spécifique
-npm install git+https://github.com/Tassi-pro/tassi-js.git#v1.0.0
 ```
 
 **Sortie attendue :**
@@ -93,7 +87,6 @@ Tassi.setEnvironment('sandbox');
 // Test de connexion
 async function main() {
   try {
-    // Récupérer la liste des packages
     const result = await Package.all();
 
     console.log('Connexion réussie à l\'API Tassi!');
@@ -120,18 +113,15 @@ Créez un fichier `index.ts` :
 ```typescript
 import { Tassi, Package } from '@tassi/sdk';
 
-// Configuration
 Tassi.setApiKey('votre_cle_api_ici');
 Tassi.setEnvironment('sandbox');
 
-// Test de connexion
 async function main(): Promise<void> {
   try {
     const result = await Package.all();
 
     console.log('Connexion réussie à l\'API Tassi!');
     console.log('SDK Version:', Tassi.VERSION);
-    console.log('Environnement:', Tassi.getEnvironment());
 
     if (result.packages) {
       console.log('Nombre de packages:', result.packages.length);
@@ -232,14 +222,14 @@ async function listPackages() {
 listPackages();
 ```
 
-### Exemple 2 : Créer une expédition
+### Exemple 2 : Créer et confirmer une expédition
 
 ```javascript
 import { Tassi, Shipment } from '@tassi/sdk';
 
 Tassi.setApiKey('votre_cle');
 
-async function createShipment() {
+async function createAndConfirmShipment() {
   const shipmentData = {
     marketplace_id: '1',
     customer: {
@@ -250,52 +240,41 @@ async function createShipment() {
       city: 'Cotonou',
       country_code: 'BJ'
     },
+    pickup_point_id: 4,
     package: {
       description: 'Test package',
       weight: 2.5,
       dimensions: '20x15x10',
       declared_value: '50',
       currency: 'XOF'
-    },
-    route: {
-      origin: 'Cotonou',
-      destination: 'Porto-Novo'
     }
   };
 
   try {
-    const shipment = await Shipment.create(shipmentData);
-    console.log('Expédition créée:', shipment.id);
-    console.log('Status:', shipment.status);
+    // Étape 1: Créer l'expédition
+    const result = await Shipment.create(shipmentData);
+
+    console.log('Options de livraison disponibles:');
+    for (const option of result.delivery_options) {
+      console.log(`  - ${option.option_type}: ${option.cost} (route ${option.route.id})`);
+    }
+
+    // Étape 2: Confirmer avec la première option
+    const routeId = result.delivery_options[0].route.id;
+    const confirmation = await Shipment.confirm(routeId);
+
+    console.log('Expédition confirmée!');
+    console.log('Message:', confirmation.message);
+    console.log('Montant débité:', confirmation.movement.amount);
   } catch (error) {
     console.error('Erreur:', error.message);
   }
 }
 
-createShipment();
+createAndConfirmShipment();
 ```
 
-### Exemple 3 : Suivre un package
-
-```javascript
-import { Tassi, Package } from '@tassi/sdk';
-
-Tassi.setApiKey('votre_cle');
-
-async function trackPackage() {
-  // Récupérer un package
-  const pkg = await Package.retrieve(4);
-  console.log('Package:', pkg.tracking_number);
-
-  // Suivre le package
-  const tracking = await pkg.track();
-  console.log('Informations de suivi récupérées');
-}
-
-trackPackage();
-```
-
-### Exemple 4 : Gérer une marketplace
+### Exemple 3 : Gérer une marketplace
 
 ```javascript
 import { Tassi, Marketplace } from '@tassi/sdk';
@@ -311,6 +290,10 @@ async function manageMarketplace() {
   // Historique du wallet
   const history = await marketplace.getWalletHistory();
   console.log('Mouvements:', history.wallet_movements.length);
+
+  for (const movement of history.wallet_movements) {
+    console.log(`  - ${movement.action}: ${movement.amount}`);
+  }
 }
 
 manageMarketplace();
@@ -357,8 +340,6 @@ Créez un fichier `index.html` :
 
 ## Structure recommandée du projet
 
-### Pour Node.js
-
 ```
 mon-projet-tassi/
 ├── node_modules/           # Dépendances
@@ -367,21 +348,6 @@ mon-projet-tassi/
 ├── package.json           # Configuration npm
 ├── config.js              # Configuration centralisée
 └── index.js               # Votre application
-```
-
-### Pour TypeScript
-
-```
-mon-projet-tassi/
-├── node_modules/
-├── src/
-│   ├── config.ts
-│   └── index.ts
-├── dist/                  # Fichiers compilés
-├── .env
-├── .gitignore
-├── package.json
-└── tsconfig.json
 ```
 
 ### package.json recommandé
@@ -421,7 +387,6 @@ dist/
 import 'dotenv/config';
 import { Tassi } from '@tassi/sdk';
 
-// Configuration Tassi
 Tassi.setApiKey(process.env.TASSI_API_KEY);
 Tassi.setEnvironment(process.env.TASSI_ENVIRONMENT || 'sandbox');
 
@@ -434,7 +399,6 @@ export { Tassi };
 import './config.js';
 import { Package, Shipment } from '@tassi/sdk';
 
-// Votre code ici
 async function main() {
   const packages = await Package.all();
   console.log('Packages:', packages.packages.length);
@@ -446,7 +410,7 @@ main();
 ## Gestion des erreurs
 
 ```javascript
-import { Tassi, Package } from '@tassi/sdk';
+import { Tassi, Package, Shipment } from '@tassi/sdk';
 import {
   TassiError,
   InvalidRequestError,
@@ -456,7 +420,8 @@ import {
 
 Tassi.setApiKey('votre_cle');
 
-async function safeRetrieve() {
+async function safeOperations() {
+  // Test récupération package inexistant
   try {
     const pkg = await Package.retrieve(999999);
   } catch (error) {
@@ -470,17 +435,38 @@ async function safeRetrieve() {
       console.error('Erreur Tassi:', error.message);
     }
   }
+
+  // Test confirmation route invalide
+  try {
+    const result = await Shipment.confirm(999999);
+  } catch (error) {
+    if (error instanceof ApiConnectionError) {
+      console.error(`Erreur confirmation (${error.httpStatus}):`, error.message);
+    }
+  }
 }
 
-safeRetrieve();
+safeOperations();
 ```
+
+## Récapitulatif des méthodes
+
+| Ressource | Méthode | Description |
+|-----------|---------|-------------|
+| **Package** | `all(params?)` | Lister les packages |
+| | `retrieve(id)` | Récupérer un package |
+| | `update(id, params)` | Mettre à jour un package |
+| **Shipment** | `create(params)` | Créer, obtenir options |
+| | `confirm(routeId)` | Confirmer l'expédition |
+| **Marketplace** | `retrieve(id)` | Récupérer une marketplace |
+| | `update(id, params)` | Mettre à jour |
+| | `getWalletHistory()` | Historique wallet |
 
 ## Prochaines étapes
 
 1. **Lire la documentation complète** : [README.md](README.md)
 2. **Explorer les exemples** : Voir les exemples dans le README
-3. **Tester avec l'API** : Utiliser le fichier `test_real_api.js`
-4. **Rejoindre la communauté** : [GitHub Issues](https://github.com/Tassi-pro/tassi-js/issues)
+3. **Rejoindre la communauté** : [GitHub Issues](https://github.com/Tassi-pro/tassi-js/issues)
 
 ## Commandes utiles
 
