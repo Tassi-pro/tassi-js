@@ -347,7 +347,7 @@ tassi-js/
 ├── dist/                  # Fichiers compilés
 ├── package.json
 ├── tsconfig.json
-├── rollup.config.js
+├── rollup.config.mjs
 └── README.md
 ```
 
