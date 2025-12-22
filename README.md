@@ -369,8 +369,9 @@ Ouvrez une issue sur [GitHub Issues](https://github.com/Tassi-pro/tassi-js/issue
 
 - **Version**: 1.0.0
 - **Compatibilité**: Node.js >= 14, tous navigateurs modernes
-- **URL de l'API**: https://tassi-api.exanora.com
-- **Environnements**: sandbox, live
+- **URL de l'API** : https://api.tassi.pro - Live
+- **URL de l'API** : https://sandbox-api.tassi.pro - Sandbox
+- **Environnements** : sandbox, live
 
 ---
 
