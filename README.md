@@ -11,47 +11,53 @@ Node 18.17 or later. No runtime dependency.
 ## Quick start
 
 ```ts
-import { TassiClient, OptionType } from "tassi";
+import { TassiClient, IdempotencyKey, OptionType, Shipments } from "tassi";
 
 const tassi = new TassiClient({
   apiKey: process.env.TASSI_SECRET_KEY!, // tassi_sec_…
   environment: "sandbox", // or "production"
 });
 
-const { rates } = await tassi.getRates({
+const { rates } = await tassi.rates.get({
   pickup_point_id: 109,
   destination: { city: "Cotonou", country_code: "BJ", latitude: 6.3654, longitude: 2.4183 },
   package: { weight: 1.2 },
 });
 
-const created = await tassi.createShipment(params, { idempotencyKey: "order-1001-create" });
-const option = created.delivery_options.find((o) => o.option_type === OptionType.STANDARD);
-await tassi.confirmShipment(option!.route.id, "order-1001-confirm");
+const created = await tassi.shipments.create(params, { idempotencyKey: IdempotencyKey.forOrder("1001", "create") });
+const option = Shipments.findOption(created, OptionType.STANDARD);
+await tassi.shipments.confirm(option!.route.id, { idempotencyKey: IdempotencyKey.forOrder("1001", "confirm") });
 ```
 
-Charge your customer the rate's `total_price`, never the shipment option's `cost` (it excludes the Tassi commission).
+Charge your customer the rate's `total_price`, never the delivery option's `cost` (it excludes the Tassi commission).
+
+Resources: `rates`, `shipments`, `labels`, `tracking`, `pickupPoints`, `webhookEndpoints`, `wallet`. For an endpoint not covered yet: `tassi.request(method, path, options)`.
 
 ## Errors
 
 Every error extends `TassiError`:
 
-| Error | When |
-| --- | --- |
-| `TassiValidationError` | Parameters rejected before the call. `problems` lists them all. |
-| `TassiApiError` | The API answered with an error. See `status`, `kind` and `isTemporary`. |
-| `TassiNetworkError` | No answer after the retries. Retry later with the same idempotency key. |
+| Error                         | When                                                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem.                                                                                            |
+| `TassiApiError`               | The API answered with an error: `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`… See `status`, `kind` and `isTemporary`. |
+| `TassiNetworkError`           | No answer after the retries. Retry later with the same idempotency key.                                                                              |
 
 Reads and writes sent with an idempotency key are retried on network errors, 429 and 5xx.
 
 ## Webhooks
 
 ```ts
-import { constructTassiEvent } from "tassi";
+import { Webhook } from "tassi";
 
-const event = constructTassiEvent(rawBody, request.headers.get("Tassi-Signature"), process.env.TASSI_WEBHOOK_SECRET!);
+const event = Webhook.constructEvent(
+  rawBody,
+  request.headers.get("Tassi-Signature"),
+  process.env.TASSI_WEBHOOK_SECRET!,
+);
 ```
 
-Pass the raw body, before any JSON parsing. A bad or old signature throws `TassiSignatureError`.
+Pass the raw body, before any JSON parsing. A bad or old signature throws `TassiSignatureVerificationError`.
 
 ## Documentation
 

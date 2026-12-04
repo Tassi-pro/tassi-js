@@ -96,11 +96,17 @@ export interface ShippingLabel {
   [key: string]: unknown;
 }
 
-export interface WebhookEndpointInput {
+export interface WebhookEndpointParams {
   url: string;
   description?: string;
-  /** Event types, or ["*"] for all of them. */
-  enabled_events: string[];
+  /** Event types; every event (["*"]) by default. */
+  enabled_events?: string[];
+}
+
+/** Last argument of the methods that create something. */
+export interface IdempotentOptions {
+  /** Same key, same result: Tassi replays the first answer instead of creating a duplicate. */
+  idempotencyKey?: string;
 }
 
 export interface WebhookEndpoint {
@@ -111,12 +117,4 @@ export interface WebhookEndpoint {
   status: WebhookEndpointStatus;
   disabled_reason: string | null;
   secret_hint: string;
-}
-
-export function findRate(response: RatesResponse, optionType: OptionType): Rate | undefined {
-  return response.rates?.find((rate) => rate.option_type === optionType);
-}
-
-export function findOption(response: CreateShipmentResponse, optionType: OptionType): DeliveryOption | undefined {
-  return response.delivery_options?.find((option) => option.option_type === optionType);
 }

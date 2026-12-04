@@ -2,7 +2,7 @@
  * Checks done before calling the API, so you get every problem at once
  * and in plain words, instead of one cryptic 400 or 422 at a time.
  */
-import { TassiError, TassiValidationError } from "./errors";
+import { TassiInvalidParametersError } from "./errors";
 import type { CreateShipmentParams, RatesParams, ShipmentCustomer, ShipmentItem } from "./types";
 
 import { Currency } from "./constants";
@@ -33,7 +33,7 @@ export function validateShipmentParams(params: CreateShipmentParams, internation
 }
 
 export function assertPositiveId(id: number): number {
-  if (!Number.isInteger(id) || id <= 0) throw new TassiError("An ID must be a positive integer.");
+  if (!Number.isInteger(id) || id <= 0) throw new TassiInvalidParametersError(["An ID must be a positive integer."]);
 
   return id;
 }
@@ -97,5 +97,5 @@ function isBlank(value: unknown): boolean {
 }
 
 function throwIfAny(problems: string[]): void {
-  if (problems.length > 0) throw new TassiValidationError(problems);
+  if (problems.length > 0) throw new TassiInvalidParametersError(problems);
 }

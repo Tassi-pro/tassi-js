@@ -37,7 +37,12 @@ export const FINAL_PACKAGE_STATUSES: readonly PackageStatus[] = [
   PackageStatus.RETURNED,
 ];
 
-export const LabelStatus = { GENERATED: "generated", PRINTED: "printed", FAILED: "failed", EXPIRED: "expired" } as const;
+export const LabelStatus = {
+  GENERATED: "generated",
+  PRINTED: "printed",
+  FAILED: "failed",
+  EXPIRED: "expired",
+} as const;
 export type LabelStatus = (typeof LabelStatus)[keyof typeof LabelStatus];
 
 /** Statuses of a label that can be printed. */

@@ -1,4 +1,20 @@
-/** Parent of every error raised by the Tassi client. */
+/**
+ * Error classes, named like the PHP library: TassiNotFoundError ↔ NotFoundException.
+ *
+ * TassiError
+ * ├── TassiApiError (the API answered with an error status)
+ * │   ├── TassiInvalidRequestError 400        ├── TassiUnprocessableEntityError 422
+ * │   ├── TassiAuthenticationError 401        ├── TassiRateLimitError 429
+ * │   ├── TassiPermissionError 403            └── TassiServerError 5xx
+ * │   ├── TassiNotFoundError 404
+ * │   └── TassiConflictError 409
+ * │       └── TassiIdempotencyError 409, request sent with an Idempotency-Key
+ * ├── TassiNetworkError (no answer after the retries)
+ * ├── TassiInvalidParametersError (rejected before the call)
+ * └── TassiSignatureVerificationError (webhook)
+ */
+
+/** Parent of every error raised by the library. */
 export class TassiError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -7,88 +23,131 @@ export class TassiError extends Error {
 }
 
 export type TassiErrorKind =
-  | "invalid_request" // 400
-  | "authentication" // 401
-  | "permission" // 403
-  | "not_found" // 404
-  | "conflict" // 409: state forbids the operation (e.g. a disabled webhook endpoint)
-  | "idempotency" // 409 on a request sent with an Idempotency-Key: same key still in progress
-  | "unprocessable" // 422: business rule (no route, insufficient funds…)
-  | "rate_limit" // 429
-  | "server" // 5xx
+  | "invalid_request"
+  | "authentication"
+  | "permission"
+  | "not_found"
+  | "conflict"
+  | "idempotency"
+  | "unprocessable"
+  | "rate_limit"
+  | "server"
   | "other";
-
-const KIND_BY_STATUS: Record<number, TassiErrorKind> = {
-  400: "invalid_request",
-  401: "authentication",
-  403: "permission",
-  404: "not_found",
-  422: "unprocessable",
-  429: "rate_limit",
-};
-
-/** Kinds worth retrying later: the same request may succeed once Tassi recovers. */
-const TEMPORARY_KINDS: ReadonlySet<TassiErrorKind> = new Set(["server", "rate_limit", "idempotency"]);
 
 /** The API answered with an error status. API format: {message, errors, model}. */
 export class TassiApiError extends TassiError {
+  readonly kind: TassiErrorKind = "other";
+
   constructor(
     message: string,
     readonly status: number,
-    readonly messages: string[],
-    readonly errors: Record<string, unknown>,
-    readonly responseBody: string,
-    /** True when the request carried an Idempotency-Key. */
-    readonly withIdempotencyKey = false,
+    readonly messages: string[] = [],
+    readonly errors: Record<string, unknown> = {},
+    readonly responseBody = "",
   ) {
     super(message);
   }
 
-  get kind(): TassiErrorKind {
-    if (this.status === 409) return this.withIdempotencyKey ? "idempotency" : "conflict";
-
-    return KIND_BY_STATUS[this.status] ?? (this.status >= 500 ? "server" : "other");
-  }
-
+  /** True when the same request may succeed later. */
   get isTemporary(): boolean {
-    return TEMPORARY_KINDS.has(this.kind);
+    return false;
   }
 
   static fromResponse(status: number, body: string, withIdempotencyKey = false): TassiApiError {
     const { messages, errors } = parseErrorBody(body);
     const summary = messages.length > 0 ? messages.join("; ") : `HTTP error ${status} returned by the Tassi API`;
-    // The details carry the real reason ("Package invalid" alone says nothing).
+    // The details carry the real reason: "Package invalid" alone says nothing.
     const details = errorDetails(errors);
     const message = details.length > 0 ? `${summary}: ${details.join("; ")}` : summary;
+    const ErrorClass = errorClassFor(status, withIdempotencyKey);
 
-    return new TassiApiError(message, status, messages, errors, body, withIdempotencyKey);
+    return new ErrorClass(message, status, messages, errors, body);
+  }
+}
+
+export class TassiInvalidRequestError extends TassiApiError {
+  override readonly kind = "invalid_request";
+}
+
+export class TassiAuthenticationError extends TassiApiError {
+  override readonly kind = "authentication";
+}
+
+export class TassiPermissionError extends TassiApiError {
+  override readonly kind = "permission";
+}
+
+export class TassiNotFoundError extends TassiApiError {
+  override readonly kind = "not_found";
+}
+
+/** The current state forbids the operation (e.g. a disabled webhook endpoint). */
+export class TassiConflictError extends TassiApiError {
+  override readonly kind: TassiErrorKind = "conflict";
+}
+
+/** The same Idempotency-Key is still being processed: retry later with the same key. */
+export class TassiIdempotencyError extends TassiConflictError {
+  override readonly kind = "idempotency";
+
+  override get isTemporary(): boolean {
+    return true;
+  }
+}
+
+/** Business rule: no route, insufficient funds… */
+export class TassiUnprocessableEntityError extends TassiApiError {
+  override readonly kind = "unprocessable";
+}
+
+export class TassiRateLimitError extends TassiApiError {
+  override readonly kind = "rate_limit";
+
+  override get isTemporary(): boolean {
+    return true;
+  }
+}
+
+export class TassiServerError extends TassiApiError {
+  override readonly kind = "server";
+
+  override get isTemporary(): boolean {
+    return true;
   }
 }
 
 /**
- * No response: network down or timeout, after the retries.
- * For a creation the operation may have succeeded: retry with the same idempotency key.
+ * No answer: network down or timeout, after the retries.
+ * A creation may have succeeded: retry with the same idempotency key.
  */
 export class TassiNetworkError extends TassiError {}
 
-/** Parameters rejected before the call. The messages are written to be shown to your users. */
-export class TassiValidationError extends TassiError {
+/** Parameters rejected before the call. `problems` lists them all, in plain words. */
+export class TassiInvalidParametersError extends TassiError {
   constructor(readonly problems: string[]) {
     super(problems.join(" "));
   }
 }
 
 /** Webhook signature missing, invalid or too old. */
-export class TassiSignatureError extends TassiError {}
+export class TassiSignatureVerificationError extends TassiError {}
 
-/** True when the failure is transient and the operation should be retried later. */
-export function isTemporaryTassiFailure(error: unknown): boolean {
-  return error instanceof TassiNetworkError || (error instanceof TassiApiError && error.isTemporary);
-}
+type ApiErrorClass = new (...args: ConstructorParameters<typeof TassiApiError>) => TassiApiError;
 
-/** True when Tassi answered 404: the resource no longer exists on its side. */
-export function isTassiNotFound(error: unknown): boolean {
-  return error instanceof TassiApiError && error.kind === "not_found";
+const CLASS_BY_STATUS: Record<number, ApiErrorClass> = {
+  400: TassiInvalidRequestError,
+  401: TassiAuthenticationError,
+  403: TassiPermissionError,
+  404: TassiNotFoundError,
+  422: TassiUnprocessableEntityError,
+  429: TassiRateLimitError,
+};
+
+function errorClassFor(status: number, withIdempotencyKey: boolean): ApiErrorClass {
+  if (status === 409) return withIdempotencyKey ? TassiIdempotencyError : TassiConflictError;
+  if (status >= 500) return TassiServerError;
+
+  return CLASS_BY_STATUS[status] ?? TassiApiError;
 }
 
 function parseErrorBody(body: string): { messages: string[]; errors: Record<string, unknown> } {
@@ -104,7 +163,7 @@ function parseErrorBody(body: string): { messages: string[]; errors: Record<stri
   return { messages: readMessages(data.message), errors: isRecord(data.errors) ? data.errors : {} };
 }
 
-/** {base: ["…"], weight: ["…"]} → ["…", "weight : …"]. */
+/** {base: ["…"], weight: ["…"]} → ["…", "weight: …"]. */
 function errorDetails(errors: Record<string, unknown>): string[] {
   return Object.entries(errors).flatMap(([field, raw]) =>
     readMessages(raw).map((detail) => (field === "base" ? detail : `${field}: ${detail}`)),

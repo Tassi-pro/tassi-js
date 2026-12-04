@@ -6,7 +6,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { TassiSignatureError } from "./errors";
+import { TassiSignatureVerificationError } from "./errors";
 
 const DEFAULT_TOLERANCE_SECONDS = 5 * 60;
 
@@ -18,7 +18,7 @@ export interface TassiEvent {
   [key: string]: unknown;
 }
 
-interface VerifyOptions {
+export interface WebhookVerifyOptions {
   /** Maximum accepted gap between t and now, in seconds (5 min by default). */
   toleranceSeconds?: number;
   /** Current time in Unix seconds (for tests). */
@@ -30,7 +30,7 @@ interface ParsedSignatureHeader {
   signatures: string[];
 }
 
-export function signTassiPayload(payload: string, timestamp: number, secret: string): string {
+function sign(payload: string, timestamp: number, secret: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
 }
 
@@ -38,49 +38,60 @@ export function signTassiPayload(payload: string, timestamp: number, secret: str
  * Verifies a webhook signature. Pass the RAW body, before any JSON.parse.
  * secrets: one secret, or [old, new] during a rotation.
  */
-export function verifyTassiSignature(
+function verify(
   payload: string,
   header: string | null | undefined,
   secrets: string | string[],
-  options: VerifyOptions = {},
+  options: WebhookVerifyOptions = {},
 ): void {
   const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter((secret) => secret !== "");
-  if (candidateSecrets.length === 0) throw new Error("No webhook secret provided.");
+  if (candidateSecrets.length === 0) throw new TassiSignatureVerificationError("No webhook secret provided.");
 
   const { timestamp, signatures } = parseSignatureHeader(header);
   assertFreshTimestamp(timestamp, options);
 
   const matches = candidateSecrets.some((secret) =>
-    signatures.some((signature) => hexEquals(signature, signTassiPayload(payload, timestamp, secret))),
+    signatures.some((signature) => hexEquals(signature, sign(payload, timestamp, secret))),
   );
   if (!matches) {
-    throw new TassiSignatureError(
+    throw new TassiSignatureVerificationError(
       "Invalid signature: wrong secret, or body modified before verification (the raw body is required).",
     );
   }
 }
 
 /** Verifies, then decodes the event. */
-export function constructTassiEvent(
+function constructEvent(
   payload: string,
   header: string | null | undefined,
   secrets: string | string[],
-  options: VerifyOptions = {},
+  options: WebhookVerifyOptions = {},
 ): TassiEvent {
-  verifyTassiSignature(payload, header, secrets, options);
+  verify(payload, header, secrets, options);
 
   let event: unknown;
   try {
     event = JSON.parse(payload);
   } catch (error) {
-    throw new TassiSignatureError("Unreadable webhook body.", { cause: error });
+    throw new TassiSignatureVerificationError("Unreadable webhook body.", { cause: error });
   }
   if (!event || typeof event !== "object" || !("id" in event) || !("type" in event)) {
-    throw new TassiSignatureError("The webhook body is not a Tassi event.");
+    throw new TassiSignatureVerificationError("The webhook body is not a Tassi event.");
   }
 
   return event as TassiEvent;
 }
+
+/** Same API as the PHP library's Webhook class. */
+export const Webhook = {
+  constructEvent,
+  verify,
+  sign,
+  /** Builds a Tassi-Signature header value, to test your own webhook handler. */
+  signatureHeader(payload: string, timestamp: number, secret: string): string {
+    return `t=${timestamp},v1=${sign(payload, timestamp, secret)}`;
+  },
+} as const;
 
 function parseSignatureHeader(header: string | null | undefined): ParsedSignatureHeader {
   let timestamp: number | null = null;
@@ -97,17 +108,19 @@ function parseSignatureHeader(header: string | null | undefined): ParsedSignatur
   }
 
   if (timestamp === null || signatures.length === 0) {
-    throw new TassiSignatureError("Tassi-Signature header missing or malformed.");
+    throw new TassiSignatureVerificationError("Tassi-Signature header missing or malformed.");
   }
 
   return { timestamp, signatures };
 }
 
 /** Rejects replayed or delayed webhooks. */
-function assertFreshTimestamp(timestamp: number, options: VerifyOptions): void {
+function assertFreshTimestamp(timestamp: number, options: WebhookVerifyOptions): void {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   if (Math.abs(now - timestamp) > (options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS)) {
-    throw new TassiSignatureError("Timestamp out of tolerance: webhook too old, replayed, or server clock skewed.");
+    throw new TassiSignatureVerificationError(
+      "Timestamp out of tolerance: webhook too old, replayed, or server clock skewed.",
+    );
   }
 }
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { TassiApiError } from "../src/errors";
+import {
+  TassiApiError,
+  TassiConflictError,
+  TassiIdempotencyError,
+  TassiNotFoundError,
+  TassiServerError,
+  TassiUnprocessableEntityError,
+} from "../src/errors";
 
 describe("errors", () => {
   it("reads a simple message", () => {
@@ -46,7 +53,25 @@ describe("errors", () => {
     expect(e.responseBody).toBe("<html>Bad gateway</html>");
   });
 
-  it("gives the error the right name", () => {
-    expect(TassiApiError.fromResponse(401, "{}").name).toBe("TassiApiError");
+  it.each([
+    [404, false, TassiNotFoundError],
+    [422, false, TassiUnprocessableEntityError],
+    [409, false, TassiConflictError],
+    [409, true, TassiIdempotencyError],
+    [503, false, TassiServerError],
+  ])("maps %i (key: %s) to its class, like the PHP library", (status, withKey, ErrorClass) => {
+    const e = TassiApiError.fromResponse(status, "{}", withKey);
+
+    expect(e).toBeInstanceOf(ErrorClass);
+    expect(e).toBeInstanceOf(TassiApiError);
+    expect(e.name).toBe(ErrorClass.name);
+  });
+
+  it("an idempotency error is a temporary conflict", () => {
+    const e = TassiApiError.fromResponse(409, "{}", true);
+
+    expect(e).toBeInstanceOf(TassiConflictError);
+    expect(e.isTemporary).toBe(true);
+    expect(TassiApiError.fromResponse(409, "{}").isTemporary).toBe(false);
   });
 });
