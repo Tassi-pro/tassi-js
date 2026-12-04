@@ -1,378 +1,68 @@
-# Tassi JavaScript/TypeScript SDK
+# Tassi for Node.js
 
-SDK JavaScript/TypeScript officiel pour l'API Tassi - Solution complète de logistique et d'expédition.
-
-> **Nouveau ?** Consultez le [Guide de démarrage rapide](QUICKSTART.md) pour une installation pas à pas.
-
-> **Compatible avec tous les frameworks JavaScript** (React, Vue, Angular, Node.js, etc.) et utilisable via CDN.
-
-## Table des matières
-
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Utilisation](#utilisation)
-- [Ressources disponibles](#ressources-disponibles)
-- [Gestion des erreurs](#gestion-des-erreurs)
-- [Tests](#tests)
-- [Support](#support-et-contribution)
-
-## Installation
-
-### Via npm/yarn
+Official Node.js library for the [Tassi](https://tassi.pro) logistics API. Server-side only: it uses your secret key.
 
 ```bash
-npm install @tassi/sdk
-# ou
-yarn add @tassi/sdk
+npm install tassi
 ```
 
-### Via CDN (pour utilisation directe dans le navigateur)
+Node 18.17 or later. No runtime dependency.
 
-```html
-<script src="https://unpkg.com/@tassi/sdk@latest/dist/index.js"></script>
-<script>
-  const { Tassi, Package, Shipment, Marketplace } = TassiSDK;
+## Quick start
 
-  Tassi.setApiKey('votre_cle_api');
-  // Utiliser le SDK...
-</script>
-```
+```ts
+import { TassiClient, IdempotencyKey, OptionType, Shipments } from "tassi";
 
-## Configuration
-
-### Node.js / Module ES
-
-```javascript
-import { Tassi } from '@tassi/sdk';
-
-Tassi.setApiKey('votre_cle_api');
-Tassi.setEnvironment('sandbox'); // ou 'live'
-```
-
-### CommonJS
-
-```javascript
-const { Tassi } = require('@tassi/sdk');
-
-Tassi.setApiKey('votre_cle_api');
-Tassi.setEnvironment('sandbox');
-```
-
-### TypeScript
-
-```typescript
-import { Tassi, Package, Shipment, Marketplace } from '@tassi/sdk';
-
-Tassi.setApiKey('votre_cle_api');
-Tassi.setEnvironment('sandbox');
-```
-
-## Utilisation
-
-### Créer et confirmer une expédition
-
-```javascript
-import { Tassi, Shipment } from '@tassi/sdk';
-
-Tassi.setApiKey('votre_cle_api');
-
-const shipmentData = {
-  marketplace_id: '1',
-  customer: {
-    first_name: 'John',
-    last_name: 'Doe',
-    email: 'john.doe@example.com',
-    address: '123 Main Street',
-    city: 'Cotonou',
-    country_code: 'BJ'
-  },
-  pickup_point_id: 4,
-  package: {
-    description: 'Colis test contenant accessoires électroniques',
-    weight: 5,
-    dimensions: '10x10x10',
-    declared_value: '100',
-    currency: 'USD',
-    insurance: false
-  }
-};
-
-try {
-  // Étape 1: Créer l'expédition et obtenir les options
-  const result = await Shipment.create(shipmentData);
-
-  console.log('Options de livraison:');
-  for (const option of result.delivery_options) {
-    console.log(`- ${option.option_type}: ${option.cost} (${option.estimated_days}j)`);
-    console.log(`  Route ID: ${option.route.id}`);
-  }
-
-  // Étape 2: Confirmer avec l'option choisie
-  const routeId = result.delivery_options[0].route.id;
-  const confirmation = await Shipment.confirm(routeId);
-
-  console.log('Message:', confirmation.message);
-  console.log('Montant débité:', confirmation.movement.amount);
-} catch (error) {
-  console.error('Erreur:', error.message);
-}
-```
-
-### Gérer les packages
-
-```javascript
-import { Package } from '@tassi/sdk';
-
-// Lister tous les packages
-const result = await Package.all();
-console.log(`Nombre de packages: ${result.packages.length}`);
-
-for (const pkg of result.packages) {
-  console.log(`- ${pkg.tracking_number}: ${pkg.status}`);
-}
-
-// Récupérer un package spécifique
-const package = await Package.retrieve(4);
-console.log('Package:', package.tracking_number);
-console.log('Status:', package.status);
-
-// Mettre à jour un package
-const updatedPackage = await Package.update(4, {
-  description: 'Nouvelle description',
-  weight: '15.0'
-});
-```
-
-### Gérer les marketplaces
-
-```javascript
-import { Marketplace } from '@tassi/sdk';
-
-// Récupérer une marketplace
-const marketplace = await Marketplace.retrieve(1);
-console.log('Marketplace:', marketplace.name);
-console.log('Active:', marketplace.is_active);
-
-// Mettre à jour
-const updated = await Marketplace.update(1, {
-  website: 'nouveau-site.com'
+const tassi = new TassiClient({
+  apiKey: process.env.TASSI_SECRET_KEY!, // tassi_sec_…
+  environment: "sandbox", // or "production"
 });
 
-// Historique du wallet
-const history = await marketplace.getWalletHistory();
-console.log(`Mouvements: ${history.wallet_movements.length}`);
-
-for (const movement of history.wallet_movements) {
-  console.log(`${movement.action}: ${movement.amount}`);
-}
-```
-
-## Ressources disponibles
-
-### Package
-
-**Méthodes de classe:**
-- `Package.all(params?, headers?)` - Liste tous les packages
-- `Package.retrieve(id, headers?)` - Récupère un package par ID
-- `Package.update(id, params?, headers?)` - Met à jour un package
-
-### Shipment
-
-**Méthodes de classe:**
-- `Shipment.create(params?, headers?)` - Crée une expédition et retourne les options de livraison
-- `Shipment.confirm(routeId, headers?)` - Confirme l'expédition avec la route choisie
-
-### Marketplace
-
-**Méthodes de classe:**
-- `Marketplace.retrieve(id, headers?)` - Récupère une marketplace
-- `Marketplace.update(id, params?, headers?)` - Met à jour une marketplace
-
-**Méthodes d'instance:**
-- `marketplace.getWalletHistory(params?, headers?)` - Historique du wallet
-
-## Gestion des erreurs
-
-```javascript
-import {
-  TassiError,
-  InvalidRequestError,
-  ApiConnectionError,
-  AuthenticationError,
-  NotFoundError,
-  ValidationError
-} from '@tassi/sdk';
-
-try {
-  const package = await Package.retrieve('invalid_id');
-} catch (error) {
-  if (error instanceof NotFoundError) {
-    console.error('Package non trouvé');
-  } else if (error instanceof ApiConnectionError) {
-    console.error(`Erreur API (${error.httpStatus}):`, error.message);
-  } else if (error instanceof InvalidRequestError) {
-    console.error('Paramètres invalides:', error.message);
-  } else if (error instanceof TassiError) {
-    console.error('Erreur Tassi:', error.message);
-  }
-}
-```
-
-### Hiérarchie des exceptions
-
-```
-TassiError (base)
-├── InvalidRequestError       # Paramètres invalides
-├── ApiConnectionError        # Erreur HTTP
-├── AuthenticationError       # Authentification échouée
-├── NotFoundError            # Ressource non trouvée (404)
-└── ValidationError          # Validation des données échouée
-```
-
-## Tests
-
-```bash
-# Lancer tous les tests
-npm test
-
-# Tests en mode watch
-npm run test:watch
-
-# Avec coverage
-npm test -- --coverage
-```
-
-## Utilisation avec différents frameworks
-
-### React
-
-```jsx
-import { useEffect, useState } from 'react';
-import { Tassi, Package } from '@tassi/sdk';
-
-Tassi.setApiKey(process.env.REACT_APP_TASSI_API_KEY);
-
-function PackageList() {
-  const [packages, setPackages] = useState([]);
-
-  useEffect(() => {
-    async function loadPackages() {
-      const result = await Package.all();
-      setPackages(result.packages);
-    }
-    loadPackages();
-  }, []);
-
-  return (
-    <div>
-      {packages.map(pkg => (
-        <div key={pkg.id}>
-          {pkg.tracking_number}: {pkg.status}
-        </div>
-      ))}
-    </div>
-  );
-}
-```
-
-### Node.js Express
-
-```javascript
-const express = require('express');
-const { Tassi, Shipment } = require('@tassi/sdk');
-
-const app = express();
-app.use(express.json());
-
-Tassi.setApiKey(process.env.TASSI_API_KEY);
-
-// Créer une expédition
-app.post('/shipments', async (req, res) => {
-  try {
-    const options = await Shipment.create(req.body);
-    res.json(options);
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+const { rates } = await tassi.rates.get({
+  pickup_point_id: 109,
+  destination: { city: "Cotonou", country_code: "BJ", latitude: 6.3654, longitude: 2.4183 },
+  package: { weight: 1.2 },
 });
 
-// Confirmer une expédition
-app.post('/shipments/confirm', async (req, res) => {
-  try {
-    const result = await Shipment.confirm(req.body.route_id);
-    res.json(result);
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
-});
-
-app.listen(3000);
+const created = await tassi.shipments.create(params, { idempotencyKey: IdempotencyKey.forOrder("1001", "create") });
+const option = Shipments.findOption(created, OptionType.STANDARD);
+await tassi.shipments.confirm(option!.route.id, { idempotencyKey: IdempotencyKey.forOrder("1001", "confirm") });
 ```
 
-## Build et développement
+Charge your customer the rate's `total_price`, never the delivery option's `cost` (it excludes the Tassi commission).
 
-```bash
-# Installer les dépendances
-npm install
+Resources: `rates`, `shipments`, `labels`, `tracking`, `pickupPoints`, `webhookEndpoints`, `wallet`. For an endpoint not covered yet: `tassi.request(method, path, options)`.
 
-# Build
-npm run build
+## Errors
 
-# Tests
-npm test
+Every error extends `TassiError`:
 
-# Build et preparer pour publication
-npm run prepublishOnly
+| Error                         | When                                                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem.                                                                                            |
+| `TassiApiError`               | The API answered with an error: `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`… See `status`, `kind` and `isTemporary`. |
+| `TassiNetworkError`           | No answer after the retries. Retry later with the same idempotency key.                                                                              |
+
+Reads and writes sent with an idempotency key are retried on network errors, 429 and 5xx.
+
+## Webhooks
+
+```ts
+import { Webhook } from "tassi";
+
+const event = Webhook.constructEvent(
+  rawBody,
+  request.headers.get("Tassi-Signature"),
+  process.env.TASSI_WEBHOOK_SECRET!,
+);
 ```
 
-## Structure du projet
+Pass the raw body, before any JSON parsing. A bad or old signature throws `TassiSignatureVerificationError`.
 
-```
-tassi-js/
-├── src/
-│   ├── Tassi.ts           # Configuration principale
-│   ├── TassiObject.ts     # Classe de base
-│   ├── TassiError.ts      # Exceptions
-│   ├── Resource.ts        # Ressource de base
-│   ├── Requestor.ts       # Gestionnaire HTTP
-│   ├── Util.ts            # Utilitaires
-│   ├── Package.ts         # Ressource Package
-│   ├── Shipment.ts        # Ressource Shipment
-│   ├── Marketplace.ts     # Ressource Marketplace
-│   └── index.ts           # Point d'entrée
-├── test/
-│   ├── Package.test.ts
-│   ├── Shipment.test.ts
-│   └── Marketplace.test.ts
-├── dist/                  # Fichiers compilés
-├── package.json
-├── tsconfig.json
-├── rollup.config.mjs
-└── README.md
-```
+## Documentation
 
-## Support et contribution
+API reference and guides: [docs.tassi.pro](https://docs.tassi.pro).
 
-### Signaler un bug
+## License
 
-Ouvrez une issue sur [GitHub Issues](https://github.com/Tassi-pro/tassi-js/issues)
-
-### Contribution
-
-1. Fork le projet
-2. Créer une branche feature (`git checkout -b feature/nouvelle-fonctionnalite`)
-3. Commit vos changements (`git commit -am 'Ajouter nouvelle fonctionnalité'`)
-4. Push vers la branche (`git push origin feature/nouvelle-fonctionnalite`)
-5. Créer une Pull Request
-
-## Informations supplémentaires
-
-- **Version**: 1.0.0
-- **Compatibilité**: Node.js >= 14, tous navigateurs modernes
-- **URL de l'API** : https://api.tassi.pro - Live
-- **URL de l'API** : https://sandbox-api.tassi.pro - Sandbox
-- **Environnements** : sandbox, live
-
----
-
-**Tassi JavaScript SDK** - Simplifiez vos intégrations logistiques
+MIT

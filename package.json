@@ -1,50 +1,63 @@
 {
-  "name": "@tassi/sdk",
-  "version": "1.0.0",
-  "description": "SDK JavaScript pour l'API Tassi - Compatible tous frameworks JS",
-  "main": "dist/index.js",
-  "module": "dist/index.esm.js",
-  "types": "dist/index.d.ts",
-  "files": [
-    "dist"
-  ],
-  "scripts": {
-    "build": "rollup -c",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "prepublishOnly": "npm run build"
+  "name": "tassi",
+  "version": "0.1.0",
+  "description": "Official Node.js library for the Tassi logistics API",
+  "license": "MIT",
+  "homepage": "https://docs.tassi.pro",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tassi-pro/tassi-js.git"
   },
+  "bugs": "https://github.com/Tassi-pro/tassi-js/issues",
   "keywords": [
     "tassi",
     "shipping",
     "logistics",
     "api",
-    "sdk",
-    "javascript",
-    "typescript"
+    "sdk"
   ],
-  "author": "Tassi Team <dev@tassi.com>",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/tassi/tassi-js"
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
   },
-  "dependencies": {
-    "axios": "^1.6.0"
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^25.0.0",
-    "@rollup/plugin-node-resolve": "^15.0.0",
-    "@rollup/plugin-typescript": "^11.0.0",
-    "@types/jest": "^29.0.0",
-    "@types/node": "^20.0.0",
-    "jest": "^29.0.0",
-    "rollup": "^4.0.0",
-    "rollup-plugin-dts": "^6.0.0",
-    "ts-jest": "^29.4.4",
-    "ts-node": "^10.9.0",
-    "tslib": "^2.6.0",
-    "tsx": "^4.20.6",
-    "typescript": "^5.0.0"
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.10.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^2.1.8"
   }
 }
