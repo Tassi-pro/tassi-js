@@ -3,7 +3,7 @@
 Official Node.js library for the [Tassi](https://tassi.pro) logistics API. Server-side only: it uses your secret key.
 
 ```bash
-npm install tassi
+npm install @tassi/node
 ```
 
 Node 18.17 or later. No runtime dependency.
@@ -11,7 +11,7 @@ Node 18.17 or later. No runtime dependency.
 ## Quick start
 
 ```ts
-import { TassiClient, IdempotencyKey, OptionType, Shipments } from "tassi";
+import { TassiClient, IdempotencyKey, OptionType, Shipments } from "@tassi/node";
 
 const tassi = new TassiClient({
   apiKey: process.env.TASSI_SECRET_KEY!, // tassi_sec_…
@@ -48,7 +48,7 @@ Reads and writes sent with an idempotency key are retried on network errors, 429
 ## Webhooks
 
 ```ts
-import { Webhook } from "tassi";
+import { Webhook } from "@tassi/node";
 
 const event = Webhook.constructEvent(
   rawBody,
