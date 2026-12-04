@@ -1,16 +1,19 @@
-export { Tassi } from "./Tassi";
-export { TassiObject } from "./TassiObject";
-export { Resource } from "./Resource";
-export { Requestor } from "./Requestor";
-export { Package } from "./Package";
-export { Shipment } from "./Shipment";
-export { Marketplace } from "./Marketplace";
+export { TassiClient, isSecretApiKey, PRODUCTION_URL, SANDBOX_URL, SECRET_KEY_PREFIX, VERSION } from "./client";
+export type { TassiClientOptions, TassiClientTuning } from "./client";
+export * from "./constants";
 export {
+  TassiApiError,
   TassiError,
-  InvalidRequestError,
-  ApiConnectionError,
-  AuthenticationError,
-  NotFoundError,
-  ValidationError,
-} from "./TassiError";
-export { Util } from "./Util";
+  TassiNetworkError,
+  TassiSignatureError,
+  TassiValidationError,
+  isTassiNotFound,
+  isTemporaryTassiFailure,
+} from "./errors";
+export type { TassiErrorKind } from "./errors";
+export { idempotencyKeyForOrder } from "./idempotency";
+export { fromCents, normalizeAmount, toCents } from "./money";
+export { findOption, findRate } from "./types";
+export type * from "./types";
+export { constructTassiEvent, signTassiPayload, verifyTassiSignature } from "./webhook";
+export type { TassiEvent } from "./webhook";
