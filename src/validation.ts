@@ -7,7 +7,6 @@ import type { CreateShipmentParams, RatesParams, ShipmentCustomer, ShipmentItem 
 
 import { Currency } from "./constants";
 
-const ACCEPTED_CURRENCY = Currency.EUR;
 const WEIGHT_PROBLEM = "The package weight must be greater than 0 kg.";
 const PICKUP_POINT_PROBLEM = "The pickup point is required.";
 
@@ -29,50 +28,43 @@ export function validateRatesParams(params: RatesParams): void {
 }
 
 export function validateShipmentParams(params: CreateShipmentParams, international: boolean): void {
-  throwIfAny([...pickupPointProblems(params), ...customerProblems(params), ...packageProblems(params, international)]);
+  const problems: string[] = [];
+
+  if (params.pickup_point_id === undefined && params.pickup_point === undefined) {
+    problems.push("The pickup point is required.");
+  }
+
+  // An existing Tassi customer replaces the inline customer details.
+  const customer = params.customer_id === undefined ? (params.customer ?? null) : undefined;
+  if (customer === null) problems.push("The customer is required.");
+  if (customer) {
+    for (const [field, label] of REQUIRED_CUSTOMER_FIELDS) {
+      if (isBlank(customer[field])) {
+        problems.push(`Customer: ${label} is required${field === "address" ? ", even with GPS coordinates" : ""}.`);
+      }
+    }
+  }
+
+  const parcel = params.package;
+  if (!parcel) problems.push("The package is required.");
+  if (parcel && !isPositiveNumber(parcel.weight)) problems.push(WEIGHT_PROBLEM);
+  if (parcel?.currency !== undefined && parcel.currency.toUpperCase() !== Currency.EUR) {
+    problems.push("Only the euro (EUR) is accepted.");
+  }
+  if (parcel && (!Array.isArray(parcel.items) || parcel.items.length === 0)) {
+    problems.push("The package must contain at least one item.");
+  }
+  if (parcel && Array.isArray(parcel.items)) {
+    parcel.items.forEach((item, index) => problems.push(...itemProblems(item, index + 1, international)));
+  }
+
+  throwIfAny(problems);
 }
 
 export function assertPositiveId(id: number): number {
   if (!Number.isInteger(id) || id <= 0) throw new TassiInvalidParametersError(["An ID must be a positive integer."]);
 
   return id;
-}
-
-function pickupPointProblems(params: CreateShipmentParams): string[] {
-  return params.pickup_point_id === undefined && params.pickup_point === undefined ? [PICKUP_POINT_PROBLEM] : [];
-}
-
-function customerProblems(params: CreateShipmentParams): string[] {
-  // An existing Tassi customer replaces the inline customer details.
-  if (params.customer_id !== undefined) return [];
-
-  const customer = params.customer;
-  if (!customer) return ["The customer is required."];
-
-  return REQUIRED_CUSTOMER_FIELDS.filter(([field]) => isBlank(customer[field])).map(([field, label]) => {
-    const suffix = field === "address" ? ", even with GPS coordinates" : "";
-
-    return `Customer: ${label} is required${suffix}.`;
-  });
-}
-
-function packageProblems(params: CreateShipmentParams, international: boolean): string[] {
-  const parcel = params.package;
-  if (!parcel) return ["The package is required."];
-
-  const problems: string[] = [];
-  if (!isPositiveNumber(parcel.weight)) problems.push(WEIGHT_PROBLEM);
-  if (parcel.currency !== undefined && parcel.currency.toUpperCase() !== ACCEPTED_CURRENCY) {
-    problems.push("Only the euro (EUR) is accepted.");
-  }
-
-  if (!Array.isArray(parcel.items) || parcel.items.length === 0) {
-    problems.push("The package must contain at least one item.");
-  } else {
-    parcel.items.forEach((item, index) => problems.push(...itemProblems(item, index + 1, international)));
-  }
-
-  return problems;
 }
 
 function itemProblems(item: ShipmentItem, position: number, international: boolean): string[] {

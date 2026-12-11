@@ -31,9 +31,15 @@ export class TassiApiError extends TassiError {
     const { messages, errors, model } = parseErrorBody(body);
     const summary = messages.length > 0 ? messages.join("; ") : `HTTP error ${status} returned by the Tassi API`;
     // The details carry the real reason: "Package invalid" alone says nothing.
-    const details = errorDetails(errors);
+    // {base: ["…"], weight: ["…"]} → ["…", "weight: …"].
+    const details = Object.entries(errors).flatMap(([field, raw]) =>
+      readMessages(raw).map((detail) => (field === "base" ? detail : `${field}: ${detail}`)),
+    );
     const message = details.length > 0 ? `${summary}: ${details.join("; ")}` : summary;
-    const ErrorClass = errorClassFor(status, withIdempotencyKey);
+
+    let ErrorClass: ApiErrorClass = CLASS_BY_STATUS[status] ?? TassiApiError;
+    if (status === 409) ErrorClass = withIdempotencyKey ? TassiIdempotencyError : TassiConflictError;
+    else if (status >= 500) ErrorClass = TassiServerError;
 
     return new ErrorClass(message, status, messages, errors, body, model);
   }
@@ -99,13 +105,6 @@ const CLASS_BY_STATUS: Record<number, ApiErrorClass> = {
   429: TassiRateLimitError,
 };
 
-function errorClassFor(status: number, withIdempotencyKey: boolean): ApiErrorClass {
-  if (status === 409) return withIdempotencyKey ? TassiIdempotencyError : TassiConflictError;
-  if (status >= 500) return TassiServerError;
-
-  return CLASS_BY_STATUS[status] ?? TassiApiError;
-}
-
 function parseErrorBody(body: string): { messages: string[]; errors: Record<string, unknown>; model: string | null } {
   let data: unknown;
   try {
@@ -121,13 +120,6 @@ function parseErrorBody(body: string): { messages: string[]; errors: Record<stri
     errors: isRecord(data.errors) ? data.errors : {},
     model: typeof data.model === "string" ? data.model : null,
   };
-}
-
-/** {base: ["…"], weight: ["…"]} → ["…", "weight: …"]. */
-function errorDetails(errors: Record<string, unknown>): string[] {
-  return Object.entries(errors).flatMap(([field, raw]) =>
-    readMessages(raw).map((detail) => (field === "base" ? detail : `${field}: ${detail}`)),
-  );
 }
 
 function readMessages(raw: unknown): string[] {

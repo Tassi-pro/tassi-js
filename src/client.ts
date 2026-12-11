@@ -45,11 +45,9 @@ export interface TassiClientOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** A secret key, with no inner space or line break (it would end up, in clear, in a header error). */
+/** A trimmed secret key, with no inner space or line break (it would end up, in clear, in a header error). */
 export function isSecretApiKey(apiKey: string): boolean {
-  const key = apiKey.trim();
-
-  return key.startsWith(SECRET_KEY_PREFIX) && /^[A-Za-z0-9_-]+$/.test(key);
+  return apiKey.startsWith(SECRET_KEY_PREFIX) && /^[A-Za-z0-9_-]+$/.test(apiKey);
 }
 
 export class TassiClient {

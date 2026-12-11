@@ -54,6 +54,6 @@ export class WebhookEndpoints extends Resource {
 
   /** Sends a signed "ping" event and returns your server's answer. */
   async test(id: number): Promise<{ webhook_delivery: TassiRecord }> {
-    return this.transport.request("POST", `${PATH}/${assertPositiveId(id)}/test`, { retryable: false });
+    return this.transport.request("POST", `${PATH}/${assertPositiveId(id)}/test`);
   }
 }
