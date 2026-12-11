@@ -22,28 +22,15 @@ export class TassiError extends Error {
   }
 }
 
-export type TassiErrorKind =
-  | "invalid_request"
-  | "authentication"
-  | "permission"
-  | "not_found"
-  | "conflict"
-  | "idempotency"
-  | "unprocessable"
-  | "rate_limit"
-  | "server"
-  | "other";
-
 /** The API answered with an error status. API format: {message, errors, model}. */
 export class TassiApiError extends TassiError {
-  readonly kind: TassiErrorKind = "other";
-
   constructor(
     message: string,
     readonly status: number,
     readonly messages: string[] = [],
     readonly errors: Record<string, unknown> = {},
     readonly responseBody = "",
+    readonly model: string | null = null,
   ) {
     super(message);
   }
@@ -54,63 +41,45 @@ export class TassiApiError extends TassiError {
   }
 
   static fromResponse(status: number, body: string, withIdempotencyKey = false): TassiApiError {
-    const { messages, errors } = parseErrorBody(body);
+    const { messages, errors, model } = parseErrorBody(body);
     const summary = messages.length > 0 ? messages.join("; ") : `HTTP error ${status} returned by the Tassi API`;
     // The details carry the real reason: "Package invalid" alone says nothing.
     const details = errorDetails(errors);
     const message = details.length > 0 ? `${summary}: ${details.join("; ")}` : summary;
     const ErrorClass = errorClassFor(status, withIdempotencyKey);
 
-    return new ErrorClass(message, status, messages, errors, body);
+    return new ErrorClass(message, status, messages, errors, body, model);
   }
 }
 
-export class TassiInvalidRequestError extends TassiApiError {
-  override readonly kind = "invalid_request";
-}
+export class TassiInvalidRequestError extends TassiApiError {}
 
-export class TassiAuthenticationError extends TassiApiError {
-  override readonly kind = "authentication";
-}
+export class TassiAuthenticationError extends TassiApiError {}
 
-export class TassiPermissionError extends TassiApiError {
-  override readonly kind = "permission";
-}
+export class TassiPermissionError extends TassiApiError {}
 
-export class TassiNotFoundError extends TassiApiError {
-  override readonly kind = "not_found";
-}
+export class TassiNotFoundError extends TassiApiError {}
 
 /** The current state forbids the operation (e.g. a disabled webhook endpoint). */
-export class TassiConflictError extends TassiApiError {
-  override readonly kind: TassiErrorKind = "conflict";
-}
+export class TassiConflictError extends TassiApiError {}
 
 /** The same Idempotency-Key is still being processed: retry later with the same key. */
 export class TassiIdempotencyError extends TassiConflictError {
-  override readonly kind = "idempotency";
-
   override get isTemporary(): boolean {
     return true;
   }
 }
 
 /** Business rule: no route, insufficient funds… */
-export class TassiUnprocessableEntityError extends TassiApiError {
-  override readonly kind = "unprocessable";
-}
+export class TassiUnprocessableEntityError extends TassiApiError {}
 
 export class TassiRateLimitError extends TassiApiError {
-  override readonly kind = "rate_limit";
-
   override get isTemporary(): boolean {
     return true;
   }
 }
 
 export class TassiServerError extends TassiApiError {
-  override readonly kind = "server";
-
   override get isTemporary(): boolean {
     return true;
   }
@@ -150,17 +119,21 @@ function errorClassFor(status: number, withIdempotencyKey: boolean): ApiErrorCla
   return CLASS_BY_STATUS[status] ?? TassiApiError;
 }
 
-function parseErrorBody(body: string): { messages: string[]; errors: Record<string, unknown> } {
+function parseErrorBody(body: string): { messages: string[]; errors: Record<string, unknown>; model: string | null } {
   let data: unknown;
   try {
     data = JSON.parse(body);
   } catch {
     // Non-JSON body (an HTML error page, for instance): the default message is used.
-    return { messages: [], errors: {} };
+    return { messages: [], errors: {}, model: null };
   }
-  if (!isRecord(data)) return { messages: [], errors: {} };
+  if (!isRecord(data)) return { messages: [], errors: {}, model: null };
 
-  return { messages: readMessages(data.message), errors: isRecord(data.errors) ? data.errors : {} };
+  return {
+    messages: readMessages(data.message),
+    errors: isRecord(data.errors) ? data.errors : {},
+    model: typeof data.model === "string" ? data.model : null,
+  };
 }
 
 /** {base: ["…"], weight: ["…"]} → ["…", "weight: …"]. */

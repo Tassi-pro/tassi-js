@@ -47,6 +47,7 @@ export class HttpTransport {
       const canRetry = retryable && attempt <= this.config.maxRetries;
 
       let response: Response;
+      let text: string;
       try {
         response = await this.config.fetch(url, {
           method,
@@ -54,13 +55,14 @@ export class HttpTransport {
           body,
           signal: AbortSignal.timeout(this.config.timeoutMs),
         });
+        // Reading the body can time out or reset too: it follows the same rules.
+        text = await response.text();
       } catch (error) {
         if (!canRetry) throw networkError(error);
         await this.waitBeforeRetry(attempt, null);
         continue;
       }
 
-      const text = await response.text();
       if (response.ok) return parseJsonBody<T>(text);
 
       // A replayed DELETE answering 404: an earlier attempt deleted it, only its response was lost.

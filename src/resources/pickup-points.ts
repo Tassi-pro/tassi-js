@@ -1,4 +1,3 @@
-import { IdempotencyKey } from "../idempotency-key";
 import type { IdempotentOptions, TassiRecord } from "../types";
 import { assertPositiveId } from "../validation";
 import { Resource } from "./resource";
@@ -21,7 +20,7 @@ export class PickupPoints extends Resource {
   async create(pickupPoint: TassiRecord, options: IdempotentOptions = {}): Promise<{ pickup_point: TassiRecord }> {
     return this.transport.request("POST", PATH, {
       body: { pickup_point: pickupPoint },
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 

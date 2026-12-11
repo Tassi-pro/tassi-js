@@ -1,5 +1,4 @@
 import { ALL_EVENTS, WebhookEndpointStatus } from "../constants";
-import { IdempotencyKey } from "../idempotency-key";
 import type { IdempotentOptions, TassiRecord, WebhookEndpoint, WebhookEndpointParams } from "../types";
 import { assertPositiveId } from "../validation";
 import { Resource } from "./resource";
@@ -18,7 +17,7 @@ export class WebhookEndpoints extends Resource {
   ): Promise<{ webhook_endpoint: WebhookEndpoint & { secret: string } }> {
     return this.transport.request("POST", PATH, {
       body: { enabled_events: ALL_EVENTS, ...params },
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 
@@ -49,7 +48,7 @@ export class WebhookEndpoints extends Resource {
     options: IdempotentOptions = {},
   ): Promise<{ webhook_endpoint: WebhookEndpoint & { secret: string } }> {
     return this.transport.request("POST", `${PATH}/${assertPositiveId(id)}/roll_secret`, {
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 

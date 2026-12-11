@@ -3,6 +3,7 @@
  */
 import { Environment } from "./constants";
 import { TassiInvalidParametersError } from "./errors";
+import { IdempotencyKey } from "./idempotency-key";
 import { HttpTransport, type RequestOptions } from "./http/transport";
 import { Labels } from "./resources/labels";
 import { PickupPoints } from "./resources/pickup-points";
@@ -69,7 +70,7 @@ export class TassiClient {
     }
 
     const environment = options.environment ?? Environment.SANDBOX;
-    if (!(environment in BASE_URLS)) {
+    if (!Object.hasOwn(BASE_URLS, environment)) {
       throw new TassiInvalidParametersError(['environment must be "sandbox" or "production".']);
     }
 
@@ -107,6 +108,8 @@ export class TassiClient {
 
   /** Direct call to an operation the library does not expose yet. */
   async request<T = TassiRecord>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    if (options.idempotencyKey !== undefined) IdempotencyKey.check(options.idempotencyKey);
+
     return this.transport.request<T>(method.toUpperCase(), `/${path.replace(/^\/+/, "")}`, options);
   }
 }

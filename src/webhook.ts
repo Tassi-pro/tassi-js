@@ -6,7 +6,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { TassiSignatureVerificationError } from "./errors";
+import { TassiInvalidParametersError, TassiSignatureVerificationError } from "./errors";
 
 const DEFAULT_TOLERANCE_SECONDS = 5 * 60;
 
@@ -44,8 +44,9 @@ function verify(
   secrets: string | string[],
   options: WebhookVerifyOptions = {},
 ): void {
-  const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter((secret) => secret !== "");
-  if (candidateSecrets.length === 0) throw new TassiSignatureVerificationError("No webhook secret provided.");
+  const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter(Boolean);
+  // A configuration error, not a bad signature: never answer it as a forged webhook.
+  if (candidateSecrets.length === 0) throw new TassiInvalidParametersError(["No webhook secret provided."]);
 
   const { timestamp, signatures } = parseSignatureHeader(header);
   assertFreshTimestamp(timestamp, options);
@@ -84,6 +85,8 @@ function constructEvent(
 
 /** Same API as the PHP library's Webhook class. */
 export const Webhook = {
+  /** Default gap accepted between the signature timestamp and now, in seconds (5 minutes). */
+  DEFAULT_TOLERANCE: DEFAULT_TOLERANCE_SECONDS,
   constructEvent,
   verify,
   sign,

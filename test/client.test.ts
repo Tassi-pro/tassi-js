@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { TassiClient } from "../src/client";
-import { TassiApiError, TassiInvalidParametersError, TassiNetworkError } from "../src/errors";
+import {
+  TassiApiError,
+  TassiConflictError,
+  TassiInvalidParametersError,
+  TassiNetworkError,
+  TassiServerError,
+  TassiUnprocessableEntityError,
+} from "../src/errors";
 import { header, json, makeClient } from "./helpers";
 
 describe("client", () => {
@@ -48,6 +55,19 @@ describe("client", () => {
     expect(() => makeClient([], { environment: "live" as never })).toThrow(TassiInvalidParametersError);
   });
 
+  it.each(["toString", "constructor", "__proto__"])("rejects the inherited property %s as environment", (name) => {
+    expect(() => makeClient([], { environment: name as never })).toThrow(TassiInvalidParametersError);
+  });
+
+  it("rejects an empty idempotency key in request()", async () => {
+    const { client, calls } = makeClient([]);
+
+    await expect(client.request("POST", "things", { idempotencyKey: "" })).rejects.toBeInstanceOf(
+      TassiInvalidParametersError,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it("rejects a negative maxRetries", () => {
     expect(() => makeClient([], { maxRetries: -1 })).toThrow(TassiInvalidParametersError);
   });
@@ -69,7 +89,7 @@ describe("errors", () => {
     const error = (await client.wallet.get().catch((e: unknown) => e)) as TassiApiError;
 
     expect(error).toBeInstanceOf(TassiApiError);
-    expect(error.kind).toBe("unprocessable");
+    expect(error).toBeInstanceOf(TassiUnprocessableEntityError);
     expect(error.message).toBe("No route available (no_carrier_for_segments)");
   });
 
@@ -87,7 +107,7 @@ describe("errors", () => {
 
     const error = (await client.wallet.get().catch((e: unknown) => e)) as TassiApiError;
 
-    expect(error.kind).toBe("server");
+    expect(error).toBeInstanceOf(TassiServerError);
     expect(error.message).toBe("HTTP error 502 returned by the Tassi API");
   });
 });
@@ -132,6 +152,38 @@ describe("retries", () => {
     expect(sleeps).toEqual([3000]);
   });
 
+  it("caps the Retry-After wait at 30 seconds", async () => {
+    const { client, sleeps } = makeClient([json(429, {}, { "Retry-After": "3600" }), json(200, { wallet: {} })]);
+
+    await client.wallet.get();
+
+    expect(sleeps).toEqual([30_000]);
+  });
+
+  it("turns a timeout into a TassiNetworkError", async () => {
+    const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    const { client } = makeClient([timeout], { maxRetries: 0 });
+
+    await expect(client.wallet.get()).rejects.toBeInstanceOf(TassiNetworkError);
+  });
+
+  it("retries when the body cannot be read, then gives up as a TassiNetworkError", async () => {
+    const broken = () =>
+      ({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: () => Promise.reject(new TypeError("terminated")),
+      }) as unknown as Response;
+    const { client, calls } = makeClient([broken(), json(200, { wallet: {} })]);
+
+    await client.wallet.get();
+    expect(calls).toHaveLength(2);
+
+    const failing = makeClient([broken()], { maxRetries: 0 });
+    await expect(failing.client.wallet.get()).rejects.toBeInstanceOf(TassiNetworkError);
+  });
+
   it("retries a 409 sent with an idempotency key", async () => {
     const { client, calls } = makeClient([json(409, { message: "In progress" }), json(200, { package: {} })]);
 
@@ -145,7 +197,7 @@ describe("retries", () => {
 
     const error = (await client.webhookEndpoints.test(3).catch((e: unknown) => e)) as TassiApiError;
 
-    expect(error.kind).toBe("conflict");
+    expect(error).toBeInstanceOf(TassiConflictError);
     expect(error.isTemporary).toBe(false);
     expect(calls).toHaveLength(1);
   });
