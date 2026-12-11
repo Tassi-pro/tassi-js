@@ -5,7 +5,6 @@ export {
   SANDBOX_URL,
   SECRET_KEY_PREFIX,
   TassiClient,
-  isSecretApiKey,
 } from "./client";
 export type { TassiClientOptions } from "./client";
 export { VERSION } from "./version";

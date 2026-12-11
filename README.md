@@ -18,32 +18,38 @@ const tassi = new TassiClient({
   environment: "sandbox", // or "production"
 });
 
-const { rates } = await tassi.rates.get({
-  pickup_point_id: 109,
-  destination: { city: "Cotonou", country_code: "BJ", latitude: 6.3654, longitude: 2.4183 },
-  package: { weight: 1.2 },
-});
-
+// `params` is an object with the API's snake_case fields (pickup_point_id, customer, package…).
 const created = await tassi.shipments.create(params, { idempotencyKey: IdempotencyKey.forOrder("1001", "create") });
 const option = Shipments.findOption(created, OptionType.STANDARD);
 await tassi.shipments.confirm(option!.route.id, { idempotencyKey: IdempotencyKey.forOrder("1001", "confirm") });
 ```
 
-Charge your customer the rate's `total_price`, never the delivery option's `cost` (it excludes the Tassi commission).
-
 Resources: `rates`, `shipments`, `labels`, `tracking`, `pickupPoints`, `webhookEndpoints`, `wallet`. For an endpoint not covered yet: `tassi.request(method, path, options)`.
+
+Charge your customer the rate's `total_price` (from `tassi.rates.get()`), never the delivery option's `cost`: it excludes the Tassi commission.
+
+Amounts are decimal strings (`"11.35"`). Compare them with `Amount.toCents` or `Amount.equals`, never with floats.
+
+## Idempotency
+
+`shipments.create`, `confirm`, `cancel`, `webhookEndpoints.create`, `rollSecret` and `pickupPoints.create` always send an idempotency key: random unless you pass `{ idempotencyKey }`, for example `IdempotencyKey.forOrder("1001", "create")`.
+The same key returns the first result instead of a duplicate, so these calls are safe to retry.
+
+## Timeout and retries
+
+Requests time out after 10 s and are retried twice on network errors, 429 and 5xx, honoring `Retry-After`. Writes are retried only with an idempotency key. Change both when creating the client:
+
+```ts
+new TassiClient({ apiKey, timeoutMs: 30_000, maxRetries: 4 });
+```
 
 ## Errors
 
 Every error extends `TassiError`:
 
-| Error                         | When                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem.                                                                                            |
-| `TassiApiError`               | The API answered with an error: `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`… See `status`, `kind` and `isTemporary`. |
-| `TassiNetworkError`           | No answer after the retries. Retry later with the same idempotency key.                                                                              |
-
-Reads and writes sent with an idempotency key are retried on network errors, 429 and 5xx.
+- `TassiInvalidParametersError`: rejected before the call. `problems` lists every problem.
+- `TassiApiError`: the API answered with an error. Use `instanceof` on `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`…; see also `status`, `model` and `isTemporary`.
+- `TassiNetworkError`: no answer after the retries. Retry later with the same idempotency key.
 
 ## Webhooks
 
@@ -57,7 +63,8 @@ const event = Webhook.constructEvent(
 );
 ```
 
-Pass the raw body, before any JSON parsing. A bad or old signature throws `TassiSignatureVerificationError`.
+Pass the raw body, before any JSON parsing. A bad or old signature throws `TassiSignatureVerificationError`; a missing secret throws `TassiInvalidParametersError`.
+During a secret rotation, pass both: `[oldSecret, newSecret]`.
 
 ## Documentation
 

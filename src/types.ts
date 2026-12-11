@@ -30,7 +30,7 @@ export interface RatesParams {
     postal_code?: string;
     country_code: string;
   };
-  package: { weight: number; dimensions?: string };
+  package: { weight: number | string; dimensions?: string };
 }
 
 export interface DeliveryOption {
@@ -50,7 +50,7 @@ export interface CreateShipmentResponse {
 export interface ShipmentItem {
   description: string;
   quantity: number;
-  unit_value: number;
+  unit_value: number | string;
   hs_code?: string;
   [key: string]: unknown;
 }
@@ -75,7 +75,7 @@ export interface CreateShipmentParams {
   customer_id?: number;
   customer?: ShipmentCustomer;
   package: {
-    weight: number;
+    weight: number | string;
     currency?: string;
     description?: string;
     dimensions?: string;

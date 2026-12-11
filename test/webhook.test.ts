@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TassiSignatureVerificationError } from "../src/errors";
+import { TassiInvalidParametersError, TassiSignatureVerificationError } from "../src/errors";
 import { Webhook } from "../src/webhook";
 
 // Same test vector as the PHP library: signature computed independently with openssl.
@@ -65,6 +65,21 @@ describe("webhooks", () => {
 
   it("accepts the old and the new secret during a rotation", () => {
     expect(() => Webhook.verify(PAYLOAD, header("whsec_new"), [SECRET, "whsec_new"], { now: NOW })).not.toThrow();
+  });
+
+  it.each([[""], [[]], [[""]], [undefined], [null]])(
+    "rejects the missing secret %j as a configuration error",
+    (secret) => {
+      const call = () => Webhook.verify(PAYLOAD, header(), secret as never, { now: NOW });
+
+      expect(call).toThrow(TassiInvalidParametersError);
+      expect(call).not.toThrow(TassiSignatureVerificationError);
+    },
+  );
+
+  it("exposes the default tolerance", () => {
+    expect(Webhook.DEFAULT_TOLERANCE).toBe(300);
+    expect(() => Webhook.verify(PAYLOAD, header(), SECRET, { now: NOW + 300 })).not.toThrow();
   });
 
   it.each([null, "", "t=1762871525", "v1=abc", "t=abc,v1=abc"])("rejects the malformed header %s", (bad) => {

@@ -1,5 +1,6 @@
 import { Amount } from "../amount";
-import type { WalletMovementType } from "../constants";
+import { WalletMovementType } from "../constants";
+import { TassiInvalidParametersError } from "../errors";
 import type { TassiRecord } from "../types";
 import { Resource } from "./resource";
 
@@ -20,6 +21,11 @@ export class Wallet extends Resource {
   async history(
     options: { type?: WalletMovementType; page?: number; perPage?: number } = {},
   ): Promise<{ wallet_movements: TassiRecord[]; meta: TassiRecord }> {
+    const movementTypes: readonly string[] = Object.values(WalletMovementType);
+    if (options.type !== undefined && !movementTypes.includes(options.type)) {
+      throw new TassiInvalidParametersError(['type must be "credit" or "debit".']);
+    }
+
     return this.transport.request("GET", "/marketplace_module/wallet/history", {
       query: { type: options.type, page: options.page, per_page: options.perPage },
     });

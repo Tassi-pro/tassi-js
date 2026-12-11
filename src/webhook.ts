@@ -6,7 +6,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { TassiSignatureVerificationError } from "./errors";
+import { TassiInvalidParametersError, TassiSignatureVerificationError } from "./errors";
 
 const DEFAULT_TOLERANCE_SECONDS = 5 * 60;
 
@@ -25,11 +25,6 @@ export interface WebhookVerifyOptions {
   now?: number;
 }
 
-interface ParsedSignatureHeader {
-  timestamp: number;
-  signatures: string[];
-}
-
 function sign(payload: string, timestamp: number, secret: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
 }
@@ -44,11 +39,19 @@ function verify(
   secrets: string | string[],
   options: WebhookVerifyOptions = {},
 ): void {
-  const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter((secret) => secret !== "");
-  if (candidateSecrets.length === 0) throw new TassiSignatureVerificationError("No webhook secret provided.");
+  const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter(Boolean);
+  // A configuration error, not a bad signature: never answer it as a forged webhook.
+  if (candidateSecrets.length === 0) throw new TassiInvalidParametersError(["No webhook secret provided."]);
 
   const { timestamp, signatures } = parseSignatureHeader(header);
-  assertFreshTimestamp(timestamp, options);
+
+  // Rejects replayed or delayed webhooks.
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  if (Math.abs(now - timestamp) > (options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS)) {
+    throw new TassiSignatureVerificationError(
+      "Timestamp out of tolerance: webhook too old, replayed, or server clock skewed.",
+    );
+  }
 
   const matches = candidateSecrets.some((secret) =>
     signatures.some((signature) => hexEquals(signature, sign(payload, timestamp, secret))),
@@ -82,8 +85,10 @@ function constructEvent(
   return event as TassiEvent;
 }
 
-/** Same API as the PHP library's Webhook class. */
+/** Verifies webhook signatures and builds events. */
 export const Webhook = {
+  /** Default gap accepted between the signature timestamp and now, in seconds (5 minutes). */
+  DEFAULT_TOLERANCE: DEFAULT_TOLERANCE_SECONDS,
   constructEvent,
   verify,
   sign,
@@ -93,7 +98,7 @@ export const Webhook = {
   },
 } as const;
 
-function parseSignatureHeader(header: string | null | undefined): ParsedSignatureHeader {
+function parseSignatureHeader(header: string | null | undefined): { timestamp: number; signatures: string[] } {
   let timestamp: number | null = null;
   const signatures: string[] = [];
 
@@ -112,16 +117,6 @@ function parseSignatureHeader(header: string | null | undefined): ParsedSignatur
   }
 
   return { timestamp, signatures };
-}
-
-/** Rejects replayed or delayed webhooks. */
-function assertFreshTimestamp(timestamp: number, options: WebhookVerifyOptions): void {
-  const now = options.now ?? Math.floor(Date.now() / 1000);
-  if (Math.abs(now - timestamp) > (options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS)) {
-    throw new TassiSignatureVerificationError(
-      "Timestamp out of tolerance: webhook too old, replayed, or server clock skewed.",
-    );
-  }
 }
 
 /** Constant-time comparison, so the response time leaks nothing about the expected signature. */

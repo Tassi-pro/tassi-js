@@ -58,7 +58,7 @@ describe("shipments", () => {
       client.shipments.create({ ...SHIPMENT, package: { ...SHIPMENT.package, items: [] } }),
     );
 
-    expect(list).toContain("The parcel must contain at least one item.");
+    expect(list).toContain("The package must contain at least one item.");
     expect(calls).toHaveLength(0);
   });
 
@@ -68,7 +68,7 @@ describe("shipments", () => {
 
     const list = await problems(() => client.shipments.create({ ...SHIPMENT, customer }));
 
-    expect(list).toContain("Recipient: address is required, even with GPS coordinates.");
+    expect(list).toContain("Customer: address is required, even with GPS coordinates.");
   });
 
   it("requires an HS code for international shipments", async () => {
@@ -76,7 +76,7 @@ describe("shipments", () => {
 
     const list = await problems(() => client.shipments.create(SHIPMENT, { international: true }));
 
-    expect(list).toEqual(["Item 1: the HS code is required for an international shipment."]);
+    expect(list).toEqual(["Item 1: HS code is required for an international shipment."]);
   });
 
   it("rejects a currency other than the euro", async () => {
@@ -87,6 +87,56 @@ describe("shipments", () => {
     );
 
     expect(list).toEqual(["Only the euro (EUR) is accepted."]);
+  });
+
+  it("rejects an empty idempotency key on every write, without a network call", async () => {
+    const { client, calls } = makeClient([]);
+    const idempotencyKey = "";
+    const writes = [
+      () => client.shipments.create(SHIPMENT, { idempotencyKey }),
+      () => client.shipments.confirm(12, { idempotencyKey }),
+      () => client.shipments.cancel(12, { idempotencyKey }),
+      () => client.pickupPoints.create({ name: "Store" }, { idempotencyKey }),
+      () => client.webhookEndpoints.create({ url: "https://shop.example/hook" }, { idempotencyKey }),
+      () => client.webhookEndpoints.rollSecret(3, { idempotencyKey }),
+    ];
+
+    for (const write of writes) await expect(write()).rejects.toBeInstanceOf(TassiInvalidParametersError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("accepts numeric strings for the weight and the unit value", async () => {
+    const { client, calls } = makeClient([json(201, { shipment: { id: 1 }, delivery_options: [] })]);
+    const parcel = { weight: "1.20", items: [{ description: "Fabric", quantity: 1, unit_value: "12.50" }] };
+
+    await client.shipments.create({ ...SHIPMENT, package: parcel });
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it("rejects a non-numeric weight and unit value, with the PHP wording", async () => {
+    const { client } = makeClient([]);
+    const parcel = { weight: "heavy", items: [{ description: "Fabric", quantity: 1, unit_value: "abc" }] };
+
+    const list = await problems(() => client.shipments.create({ ...SHIPMENT, package: parcel }));
+
+    expect(list).toEqual(["The package weight must be greater than 0 kg.", "Item 1: unit value is required."]);
+  });
+
+  it("uses the PHP wording for a missing customer, package and item fields", async () => {
+    const { client } = makeClient([]);
+
+    expect(await problems(() => client.shipments.create({ pickup_point_id: 1 } as never))).toEqual([
+      "The customer is required.",
+      "The package is required.",
+    ]);
+
+    const parcel = { weight: 1, items: [{ description: " ", quantity: 0, unit_value: 1 }, "x" as never] };
+    expect(await problems(() => client.shipments.create({ ...SHIPMENT, package: parcel }))).toEqual([
+      "Item 1: description is required.",
+      "Item 1: quantity must be an integer of at least 1.",
+      "Item 2: invalid format.",
+    ]);
   });
 
   it("confirms the chosen route", async () => {
@@ -143,6 +193,30 @@ describe("shipments", () => {
     expect(Rates.find(rates, "economy")?.total_price).toBe("11.35");
     expect(Shipments.findOption(created, "economy")?.route.id).toBe(611);
     expect(Shipments.findOption(created, "express")).toBeUndefined();
+  });
+});
+
+describe("rates", () => {
+  const rates = { pickup_point_id: 109, destination: { country_code: "BJ" }, package: { weight: "1.2" } };
+
+  it("accepts a numeric string weight", async () => {
+    const { client, calls } = makeClient([json(200, { rates: [], international: false })]);
+
+    await client.rates.get(rates);
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it("uses the PHP wording", async () => {
+    const { client } = makeClient([]);
+
+    const list = await problems(() => client.rates.get({ package: { weight: 0 } } as never));
+
+    expect(list).toEqual([
+      "The pickup point is required.",
+      "The destination country is required.",
+      "The package weight must be greater than 0 kg.",
+    ]);
   });
 });
 
@@ -240,5 +314,14 @@ describe("wallet", () => {
     await client.wallet.history({ type: "debit", perPage: 20 });
 
     expect(calls[0].url).toBe("https://sandbox-api.tassi.pro/marketplace_module/wallet/history?type=debit&per_page=20");
+  });
+
+  it("rejects an unknown movement type without a network call", async () => {
+    const { client, calls } = makeClient([]);
+
+    await expect(client.wallet.history({ type: "refund" as never })).rejects.toBeInstanceOf(
+      TassiInvalidParametersError,
+    );
+    expect(calls).toHaveLength(0);
   });
 });

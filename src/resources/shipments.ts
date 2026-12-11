@@ -1,5 +1,4 @@
 import type { OptionType } from "../constants";
-import { IdempotencyKey } from "../idempotency-key";
 import type {
   CreateShipmentParams,
   CreateShipmentResponse,
@@ -20,7 +19,7 @@ export class Shipments extends Resource {
 
     return this.transport.request("POST", "/shipments", {
       body: params,
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 
@@ -28,7 +27,7 @@ export class Shipments extends Resource {
   async confirm(routeId: number, options: IdempotentOptions = {}): Promise<TassiRecord> {
     return this.transport.request("POST", "/shipments/confirm", {
       body: { route_id: assertPositiveId(routeId) },
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 
@@ -36,7 +35,7 @@ export class Shipments extends Resource {
   async cancel(id: number, options: IdempotentOptions & { reason?: string } = {}): Promise<TassiRecord> {
     return this.transport.request("POST", `/shipments/${assertPositiveId(id)}/cancel`, {
       body: options.reason !== undefined ? { reason: options.reason } : undefined,
-      idempotencyKey: options.idempotencyKey ?? IdempotencyKey.random(),
+      idempotencyKey: this.key(options),
     });
   }
 
