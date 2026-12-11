@@ -83,7 +83,7 @@ function constructEvent(
   return event as TassiEvent;
 }
 
-/** Same API as the PHP library's Webhook class. */
+/** Verifies webhook signatures and builds events. */
 export const Webhook = {
   /** Default gap accepted between the signature timestamp and now, in seconds (5 minutes). */
   DEFAULT_TOLERANCE: DEFAULT_TOLERANCE_SECONDS,

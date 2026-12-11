@@ -2,7 +2,7 @@ import { IdempotencyKey } from "../idempotency-key";
 import type { HttpTransport } from "../http/transport";
 import type { IdempotentOptions } from "../types";
 
-/** Parent of the API resources, like AbstractService in the PHP library. */
+/** Parent of the API resources. */
 export abstract class Resource {
   constructor(protected readonly transport: HttpTransport) {}
 

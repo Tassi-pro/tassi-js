@@ -1,20 +1,7 @@
 /**
- * Error classes, named like the PHP library: TassiNotFoundError ↔ NotFoundException.
- *
- * TassiError
- * ├── TassiApiError (the API answered with an error status)
- * │   ├── TassiInvalidRequestError 400        ├── TassiUnprocessableEntityError 422
- * │   ├── TassiAuthenticationError 401        ├── TassiRateLimitError 429
- * │   ├── TassiPermissionError 403            └── TassiServerError 5xx
- * │   ├── TassiNotFoundError 404
- * │   └── TassiConflictError 409
- * │       └── TassiIdempotencyError 409, request sent with an Idempotency-Key
- * ├── TassiNetworkError (no answer after the retries)
- * ├── TassiInvalidParametersError (rejected before the call)
- * └── TassiSignatureVerificationError (webhook)
+ * Parent of every error raised by the library. API errors extend TassiApiError, with one subclass
+ * per status (400, 401, 403, 404, 409, 422, 429, 5xx).
  */
-
-/** Parent of every error raised by the library. */
 export class TassiError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
