@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+
 - `PackageStatus`: `on_hold`, `customs_hold` and `returning`.
 
 ## 0.2.0 - 2026-12-11
