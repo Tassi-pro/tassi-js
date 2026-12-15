@@ -19,6 +19,12 @@ export const PackageStatus = {
   IN_TRANSIT: "in_transit",
   OUT_FOR_DELIVERY: "out_for_delivery",
   DELIVERY_ATTEMPTED: "delivery_attempted",
+  /** Kept after the last failed attempt, before going back to the sender. */
+  ON_HOLD: "on_hold",
+  /** Stopped at customs, waiting for an action. */
+  CUSTOMS_HOLD: "customs_hold",
+  /** On its way back to the sender. */
+  RETURNING: "returning",
   DELIVERED: "delivered",
   CONFIRM_DELIVERED: "confirm_delivered",
   EXCEPTION: "exception",
